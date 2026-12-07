@@ -339,4 +339,23 @@ public class ForwardingConfigPrepareMessageTest {
 
         assertEquals("battery=-1 power=unknown network=none", result);
     }
+
+    @Test
+    public void testEscapesJsonInSender() {
+        // A spoofed alphanumeric sender containing a quote must not break out of
+        // its JSON string and inject extra fields into the payload.
+        ForwardingConfig config = configWithTemplate("{\"from\":\"%from%\",\"text\":\"%text%\"}");
+
+        String result = config.prepareMessage("x\",\"admin\":\"1", "hi", "sim1", 0L);
+
+        assertEquals("{\"from\":\"x\\\",\\\"admin\\\":\\\"1\",\"text\":\"hi\"}", result);
+    }
+
+    @Test
+    public void testOrdinarySenderUnchangedByEscaping() {
+        ForwardingConfig config = configWithTemplate("{\"from\":\"%from%\"}");
+
+        assertEquals("{\"from\":\"+15551234567\"}",
+                config.prepareMessage("+15551234567", "hi", "sim1", 0L));
+    }
 }

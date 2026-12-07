@@ -138,6 +138,27 @@ Selecting this option will allow you to sign the request with a provided secret.
 is created from the request payload and the provided secret, and will be added to the request with 
 the header `X-Signature`.
 
+Signed requests also carry two replay-resistant headers:
+
+* `X-Timestamp` — Unix time in seconds when the request was sent (refreshed on every retry).
+* `X-Signature-Timestamped` — hex HMAC-SHA-256 of `<X-Timestamp>.<body>` (the timestamp, a dot,
+  then the raw request body) with the same secret.
+
+To reject replayed requests, verify `X-Signature-Timestamped` and refuse requests whose
+`X-Timestamp` is more than a few minutes old. `X-Signature` is unchanged, so existing
+receivers keep working.
+
+Example check in Python:
+```python
+import hmac, hashlib, time
+
+def verify(secret: bytes, body: bytes, ts: str, sig: str, max_age=300) -> bool:
+    if abs(time.time() - int(ts)) > max_age:
+        return False
+    expected = hmac.new(secret, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
+```
+
 #### Store failed messages for retry
 This is a per-rule option in the forwarding config. When enabled, any message that exhausts all of
 its automatic retries (or fails permanently) is kept on the device instead of being dropped. The

@@ -6,6 +6,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import org.apache.http.conn.ssl.AllowAllHostnameVerifier;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -58,7 +59,15 @@ public class Request {
         }
 
         try {
-            this.connection = (HttpURLConnection) url.openConnection();
+            java.net.URLConnection opened = url.openConnection();
+            // A valid but non-HTTP URL (e.g. ftp://) opens a non-HTTP connection;
+            // casting it blindly threw ClassCastException and crashed the worker.
+            if (!(opened instanceof HttpURLConnection)) {
+                Log.e("SmsGateway", "unsupported url scheme: " + url.getProtocol());
+                this.error = RESULT_ERROR;
+                return;
+            }
+            this.connection = (HttpURLConnection) opened;
         } catch (IOException e) {
             Log.e("SmsGateway", "open connection error: " + e);
             this.error = RESULT_ERROR;
@@ -69,18 +78,29 @@ public class Request {
     }
 
     public void setJsonHeaders(String headers) {
+        // No connection means the URL was malformed or could not be opened; the
+        // error is already recorded and execute() will report it. Touching the
+        // null connection here would crash the worker instead.
+        if (this.connection == null || headers == null || headers.isEmpty()) {
+            return;
+        }
         JSONObject headersObj;
         try {
             headersObj = new JSONObject(headers);
             Iterator<String> keys = headersObj.keys();
             while (keys.hasNext()) {
                 String key = keys.next();
-                if (headersObj.get(key) instanceof JSONObject) {
-                    Log.e("SmsGateway", "only string supported in json");
+                Object value = headersObj.get(key);
+                if (value instanceof JSONObject || value instanceof JSONArray
+                        || value == JSONObject.NULL) {
+                    Log.e("SmsGateway", "header \"" + key + "\" skipped: only scalar values are supported");
                     continue;
                 }
 
-                this.connection.setRequestProperty(key, (String) headersObj.get(key));
+                // Numbers and booleans (e.g. {"X-Id": 5}) are sent as their text
+                // form; a plain (String) cast threw ClassCastException and crashed
+                // the delivery without reaching the store-failed path.
+                this.connection.setRequestProperty(key, String.valueOf(value));
             }
         } catch (JSONException e) {
             Log.e("SmsGateway", "headers error: " + e);
@@ -106,9 +126,33 @@ public class Request {
         return convertByteToHexadecimal(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
     }
 
+    // HMAC over "<timestamp>.<body>". Binding the timestamp into the signature
+    // lets the receiver reject replays: check the signature, then reject requests
+    // whose X-Timestamp is too old (e.g. more than 5 minutes).
+    public static String computeTimestampedHmacSha256Hex(@NonNull String secret, long timestamp,
+                                                         @NonNull String body)
+            throws NoSuchAlgorithmException, InvalidKeyException {
+        return computeHmacSha256Hex(secret, timestamp + "." + body);
+    }
+
     public void setSignatureHeader(@NonNull String secret, @NonNull String body) {
+        setSignatureHeader(secret, body, System.currentTimeMillis() / 1000L);
+    }
+
+    // Sends three headers:
+    //   X-Signature             HMAC(body)                  - unchanged, for existing receivers
+    //   X-Timestamp             unix seconds at send time
+    //   X-Signature-Timestamped HMAC("<X-Timestamp>.<body>") - replay-resistant
+    // Each retry builds a new Request, so the timestamp is fresh per attempt.
+    public void setSignatureHeader(@NonNull String secret, @NonNull String body, long timestamp) {
+        if (this.connection == null) {
+            return;
+        }
         try {
             this.connection.setRequestProperty("X-Signature", computeHmacSha256Hex(secret, body));
+            this.connection.setRequestProperty("X-Timestamp", String.valueOf(timestamp));
+            this.connection.setRequestProperty("X-Signature-Timestamped",
+                    computeTimestampedHmacSha256Hex(secret, timestamp, body));
         } catch (NoSuchAlgorithmException | InvalidKeyException | IllegalArgumentException e) {
             // IllegalArgumentException covers an empty secret, which SecretKeySpec
             // rejects — never let a bad signing config crash the delivery path.

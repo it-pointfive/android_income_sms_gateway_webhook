@@ -68,4 +68,6 @@
     <string name="backup_export_failed">Export failed</string>
     <string name="backup_import_success">Imported %d rule(s)</string>
     <string name="backup_import_failed">Import failed: not a valid backup file</string>
+    <string name="warning_cleartext_url">Not encrypted: forwarded SMS, including one-time codes, travel over http:// in plain text. Use https:// unless this is a trusted local network.</string>
+    <string name="warning_ignore_ssl">Certificate checks are off: anyone on the network path can intercept forwarded SMS. Turn this on only for a self-signed endpoint you control.</string>
 </resources>

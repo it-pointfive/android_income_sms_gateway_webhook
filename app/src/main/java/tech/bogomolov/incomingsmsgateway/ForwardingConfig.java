@@ -426,7 +426,12 @@ public class ForwardingConfig {
             String value;
             switch (placeholder) {
                 case "from":
-                    value = from;
+                    // The sender is attacker-controllable (alphanumeric sender IDs
+                    // can be spoofed), so it is JSON-escaped like %text%: a sender
+                    // containing a quote must not break out of its JSON string and
+                    // inject extra fields. Escaping is a no-op for ordinary
+                    // numbers/IDs, so existing templates are unaffected.
+                    value = StringEscapeUtils.escapeJson(from);
                     break;
                 case "sentStamp":
                     value = arg == null ? String.valueOf(timeStamp)

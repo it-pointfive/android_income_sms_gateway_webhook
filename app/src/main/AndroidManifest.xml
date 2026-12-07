@@ -10,17 +10,21 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
+        <!-- Not exported: only this app starts the service (MainActivity,
+             SettingsActivity, BootCompletedReceiver all use explicit intents), so
+             other apps have no reason to start it or poke its heartbeat action. -->
         <service
             android:name=".SmsReceiverService"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
 
         <!--
             SMS delivery is driven by this manifest-declared receiver, not by a

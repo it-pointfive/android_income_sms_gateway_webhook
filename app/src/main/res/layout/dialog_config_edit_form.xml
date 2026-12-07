@@ -84,6 +84,17 @@
 
         </com.google.android.material.textfield.TextInputLayout>
 
+        <!-- Shown (from Java) when the rule would send SMS unencrypted (http://)
+             or with certificate checks off. A warning, not a block: local and
+             self-hosted endpoints are a supported use. -->
+        <TextView
+            android:id="@+id/insecure_warning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_small"
+            android:textColor="@color/colorDanger"
+            android:visibility="gone" />
+
         <!-- Tapping the header toggles the advanced section; the chevron is set
              from Java. -->
         <TextView

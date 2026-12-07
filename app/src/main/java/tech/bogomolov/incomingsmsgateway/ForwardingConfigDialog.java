@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.telephony.SubscriptionManager;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
@@ -23,6 +25,7 @@ import org.json.JSONObject;
 
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.Locale;
 import java.util.Objects;
 
 public class ForwardingConfigDialog {
@@ -78,6 +81,7 @@ public class ForwardingConfigDialog {
 
         prepareSimSelector(context, view, 0);
         setupAdvancedToggle(view, false);
+        setupInsecureWarning(view);
 
         builder.setView(view);
         builder.setPositiveButton(R.string.btn_add, null);
@@ -161,6 +165,7 @@ public class ForwardingConfigDialog {
         // Auto-expand advanced when editing a rule that already relies on it, so the
         // user doesn't have to hunt for settings they previously configured.
         setupAdvancedToggle(view, hasNonDefaultAdvanced(config));
+        setupInsecureWarning(view);
 
         builder.setView(view);
         builder.setPositiveButton(R.string.btn_save, null);
@@ -284,6 +289,55 @@ public class ForwardingConfigDialog {
         config.setSignHmacSha256Secret(signHmacSha256Secret);
 
         return config;
+    }
+
+    // True when the URL would send the SMS unencrypted. Pure string logic so it
+    // stays JVM-unit-testable.
+    static boolean isCleartextUrl(String url) {
+        return url != null && url.trim().toLowerCase(Locale.ROOT).startsWith("http://");
+    }
+
+    // Live warning under the URL field for the two settings that expose forwarded
+    // SMS (often one-time codes) on the network: a plain http:// URL and the
+    // "ignore SSL" switch. Both stay allowed — local/self-hosted endpoints are a
+    // supported use — but the user should not enable them unknowingly. The
+    // warning sits outside the collapsed advanced section so it is always seen.
+    private void setupInsecureWarning(View view) {
+        final EditText urlInput = view.findViewById(R.id.input_url);
+        final SwitchCompat ignoreSslCheckbox = view.findViewById(R.id.input_ignore_ssl);
+        final TextView warning = view.findViewById(R.id.insecure_warning);
+
+        final Runnable update = () -> {
+            StringBuilder text = new StringBuilder();
+            if (isCleartextUrl(urlInput.getText().toString())) {
+                text.append(context.getString(R.string.warning_cleartext_url));
+            }
+            if (ignoreSslCheckbox.isChecked()) {
+                if (text.length() > 0) {
+                    text.append("\n\n");
+                }
+                text.append(context.getString(R.string.warning_ignore_ssl));
+            }
+            warning.setText(text);
+            warning.setVisibility(text.length() > 0 ? View.VISIBLE : View.GONE);
+        };
+
+        urlInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                update.run();
+            }
+        });
+        ignoreSslCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> update.run());
+        update.run();
     }
 
     // The advanced options live in a section collapsed by default so the basic
