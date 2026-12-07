@@ -373,7 +373,8 @@ public class ForwardingConfig {
             // preparation on every later SMS, so skip it instead.
             if (config.getSender() == null || config.getUrl() == null
                     || config.getTemplate() == null || config.getHeaders() == null) {
-                Log.e("ForwardingConfig", "skipping invalid backup rule: " + json);
+                // Log only the key: the rule body holds the URL, headers and secret.
+                Log.e("ForwardingConfig", "skipping invalid backup rule: " + json.optString(KEY_KEY, "?"));
                 continue;
             }
             config.save();
