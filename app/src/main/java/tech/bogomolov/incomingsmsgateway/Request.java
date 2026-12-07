@@ -53,7 +53,7 @@ public class Request {
         try {
             url = new URL(urlString);
         } catch (MalformedURLException e) {
-            Log.e("SmsGateway", "malformed url error: " + urlString);
+            Log.e("SmsGateway", "malformed url error");
             this.error = RESULT_ERROR;
             return;
         }
@@ -169,6 +169,25 @@ public class Request {
         this.useChunkedMode = useChunkedMode;
     }
 
+    // Only statuses that can succeed on a later attempt are retried: timeouts,
+    // rate limiting and server errors. Other 4xx (bad request, auth failure, not
+    // found — e.g. a revoked webhook) and unfollowed 3xx redirects fail
+    // permanently, so the message reaches the store-failed path at once instead
+    // of being re-sent up to 10 times to an endpoint that keeps rejecting it.
+    static boolean isRetryableStatus(int code) {
+        return code == 408 || code == 425 || code == 429 || code >= 500;
+    }
+
+    // Webhook URLs often carry their secret in the path or query (e.g. a
+    // per-automation token), and logcat is readable over adb and shown in the
+    // in-app syslog viewer, so log only scheme + host.
+    static String redactUrl(URL url) {
+        if (url == null) {
+            return "null";
+        }
+        return url.getProtocol() + "://" + url.getHost() + "/…";
+    }
+
     // HTTP status of the last execute(), or -1 if the request never got a response
     // (malformed URL, connection failure, or not yet executed).
     public int getResponseCode() {
@@ -231,8 +250,8 @@ public class Request {
             }
 
             if (!isSuccess) {
-                Log.e("SmsGateway", "response code: " + this.responseCode + " for " + this.connection.getURL());
-                result = RESULT_RETRY;
+                Log.e("SmsGateway", "response code: " + this.responseCode + " for " + redactUrl(this.connection.getURL()));
+                result = isRetryableStatus(this.responseCode) ? RESULT_RETRY : RESULT_ERROR;
             }
         } catch (NoSuchAlgorithmException e) {
             Log.e("SmsGateway", "ssl algorithm error: " + e);

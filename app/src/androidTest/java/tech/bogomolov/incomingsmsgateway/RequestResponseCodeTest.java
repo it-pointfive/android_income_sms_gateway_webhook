@@ -34,7 +34,8 @@ public class RequestResponseCodeTest {
     public void testNotFoundCodeCaptured() {
         Request request = new Request("https://httpbin.org/status/404", "{}");
 
-        assertThat(request.execute(), is(Request.RESULT_RETRY));
+        // A 404 will not fix itself on retry: permanent failure.
+        assertThat(request.execute(), is(Request.RESULT_ERROR));
         assertThat(request.getResponseCode(), is(404));
     }
 

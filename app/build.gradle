@@ -8,8 +8,8 @@ android {
         applicationId "tech.bogomolov.incomingsmsgateway"
         minSdkVersion 14
         targetSdkVersion 33
-        versionCode 13
-        versionName "2.4.0"
+        versionCode 14
+        versionName "2.4.1-hardened"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -18,8 +18,27 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    // Release signing comes from the environment, never from the repo:
+    // SMSFWD_KEYSTORE (path to the .jks), SMSFWD_KEYSTORE_PASSWORD,
+    // SMSFWD_KEY_ALIAS and SMSFWD_KEY_PASSWORD. Without them assembleRelease
+    // still builds, just unsigned (not installable).
+    signingConfigs {
+        release {
+            def ks = System.getenv("SMSFWD_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("SMSFWD_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SMSFWD_KEY_ALIAS")
+                keyPassword System.getenv("SMSFWD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (System.getenv("SMSFWD_KEYSTORE")) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

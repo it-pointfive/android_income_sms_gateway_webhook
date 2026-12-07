@@ -68,11 +68,28 @@ public class TLSSocketFactory extends SSLSocketFactory {
         return enableTLSOnSocket(factory.createSocket(address, port, localAddress, localPort));
     }
 
+    // Enable TLS 1.2 and 1.3 only. The old code enabled every supported protocol,
+    // which on older devices re-enabled SSLv3/TLS 1.0/1.1. TLS 1.2 is supported
+    // from API 16 but off by default before API 20, so it is still switched on
+    // explicitly here. On devices with neither (API 14-15) the socket keeps its
+    // defaults rather than failing outright.
     private Socket enableTLSOnSocket(Socket socket) {
-        if((socket instanceof SSLSocket)) {
-            String[] supportedProtocols = ((SSLSocket)socket).getSupportedProtocols();
-            ((SSLSocket)socket).setEnabledProtocols(supportedProtocols);
+        if (socket instanceof SSLSocket) {
+            String[] modern = modernProtocols(((SSLSocket) socket).getSupportedProtocols());
+            if (modern.length > 0) {
+                ((SSLSocket) socket).setEnabledProtocols(modern);
+            }
         }
         return socket;
+    }
+
+    public static String[] modernProtocols(String[] supported) {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        for (String protocol : supported) {
+            if ("TLSv1.2".equals(protocol) || "TLSv1.3".equals(protocol)) {
+                result.add(protocol);
+            }
+        }
+        return result.toArray(new String[0]);
     }
 }

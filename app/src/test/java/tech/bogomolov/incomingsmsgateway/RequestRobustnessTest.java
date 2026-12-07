@@ -76,4 +76,35 @@ public class RequestRobustnessTest {
         assertFalse(ForwardingConfigDialog.isCleartextUrl(""));
         assertFalse(ForwardingConfigDialog.isCleartextUrl(null));
     }
+
+    @Test
+    public void testOnlyTransientStatusesAreRetried() {
+        assertTrue(Request.isRetryableStatus(408));
+        assertTrue(Request.isRetryableStatus(429));
+        assertTrue(Request.isRetryableStatus(500));
+        assertTrue(Request.isRetryableStatus(503));
+        assertFalse(Request.isRetryableStatus(400));
+        assertFalse(Request.isRetryableStatus(401));
+        assertFalse(Request.isRetryableStatus(404));
+        assertFalse(Request.isRetryableStatus(302));
+    }
+
+    @Test
+    public void testRedactUrlKeepsOnlySchemeAndHost() throws Exception {
+        assertEquals("https://api2.cursor.sh/…", Request.redactUrl(
+                new java.net.URL("https://api2.cursor.sh/automations/webhook/secret-id?token=x")));
+    }
+
+    @Test
+    public void testOnlyTls12And13AreEnabled() {
+        String[] result = tech.bogomolov.incomingsmsgateway.SSLSocketFactory.TLSSocketFactory
+                .modernProtocols(new String[]{"SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3"});
+        org.junit.Assert.assertArrayEquals(new String[]{"TLSv1.2", "TLSv1.3"}, result);
+    }
+
+    @Test
+    public void testNoModernProtocolLeavesDefaults() {
+        assertEquals(0, tech.bogomolov.incomingsmsgateway.SSLSocketFactory.TLSSocketFactory
+                .modernProtocols(new String[]{"SSLv3", "TLSv1"}).length);
+    }
 }
